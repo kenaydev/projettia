@@ -8,6 +8,9 @@ const nextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   swcMinify: true,
+  // Next 13 has no patch for the image optimizer RCE advisories
+  // (GHSA-2464-fhr4-w9xw, GHSA-2xp9-vwfh-vxw4), so keep /_next/image disabled.
+  images: { unoptimized: true },
   // PWA-like optimizations for mobile
   headers: async () => {
     return [

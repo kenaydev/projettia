@@ -1,32 +1,27 @@
 services:
   - type: web
     name: projettia
-    env: node
+    runtime: node
     plan: free
-    buildCommand: npm install && npm run build
+    region: frankfurt
+    # NODE_ENV=production makes npm skip devDependencies, but Tailwind, PostCSS
+    # and TypeScript live there and the build needs them.
+    # Migrations run here because the free plan has no pre-deploy command.
+    buildCommand: npm ci --include=dev && npm run build && npx prisma migrate deploy
     startCommand: npm run start
-    autoDeploy: true
     healthCheckPath: /
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
+      # Values marked sync: false are entered in the Render Dashboard.
+      # Do NOT commit secrets to git.
+      #
+      # Direct (non-pooled) Neon connection string: postgresql://...?sslmode=require
       - key: DATABASE_URL
-        # Use an external database connection string set in the Render Dashboard.
-        # Paste your Prisma Accelerate URL there. Do NOT commit secrets to git.
-        sync: false
-      # Set these in Render Dashboard after first deploy or now if you prefer
-      - key: CLERK_SECRET_KEY
         sync: false
       - key: NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
         sync: false
-    routes:
-      - type: rewrite
-        source: /socket.io/*
-        destination: /socket.io
-
-databases:
-  - name: werteamwork-db
-    plan: free
-
-hooks:
-  postdeploy: "npx prisma migrate deploy"
+      - key: CLERK_SECRET_KEY
+        sync: false
