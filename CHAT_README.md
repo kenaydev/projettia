@@ -40,6 +40,7 @@
 - Configurado en `app/server.js`
 - Usa la configuración existente de `app/lib/socket.js`
 - Salas por proyecto: `project:${projectId}`
+- Cada conexión se autentica con el token de sesión de Clerk (`app/lib/socketAuth.js`); el autor de un mensaje sale de ese token, no de lo que envía el navegador
 
 #### Base de Datos
 

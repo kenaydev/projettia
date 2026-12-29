@@ -1,5 +1,29 @@
 import { Server } from 'socket.io';
 import prisma from '../../lib/prisma.js';
+import { getUserIdFromToken } from './socketAuth.js';
+
+const messageUser = {
+    user: {
+        select: {
+            id: true,
+            name: true,
+            email: true
+        }
+    }
+};
+
+// Mismo criterio que la API: dueño del proyecto o miembro
+async function canAccessProject(userId, projectId) {
+    if (typeof projectId !== 'string' || !projectId) return false;
+    const project = await prisma.project.findFirst({
+        where: {
+            id: projectId,
+            OR: [{ ownerId: userId }, { members: { some: { userId } } }]
+        },
+        select: { id: true }
+    });
+    return !!project;
+}
 
 export function configureSocketServer(server) {
     const io = new Server(server, {
@@ -21,40 +45,57 @@ export function configureSocketServer(server) {
     // Mapa para mantener registro de qué usuario está en qué proyecto
     const userProjectMap = new Map();
 
+    // La identidad sale siempre del token de sesión verificado, nunca de los
+    // datos que envía el cliente en cada evento
+    io.use(async (socket, next) => {
+        try {
+            socket.data.userId = await getUserIdFromToken(socket.handshake.auth?.token);
+            next();
+        } catch (error) {
+            console.warn('Conexión de chat rechazada:', error.message);
+            next(new Error('Unauthorized'));
+        }
+    });
+
     io.on('connection', (socket) => {
+        const { userId } = socket.data;
         console.log(`Cliente conectado: ${socket.id}`);
 
         socket.on('error', (error) => {
             console.error('Socket error:', error);
         });
 
-        socket.on('joinProject', (projectId) => {
-            if (!projectId) {
-                console.error('No project ID provided');
-                return;
+        socket.on('joinProject', async (projectId) => {
+            try {
+                if (!(await canAccessProject(userId, projectId))) {
+                    socket.emit('error', { message: 'Not authorized to access this project' });
+                    return;
+                }
+                socket.join(`project:${projectId}`);
+                userProjectMap.set(socket.id, projectId);
+                console.log(`Cliente ${socket.id} se unió al proyecto ${projectId}`);
+            } catch (error) {
+                console.error('Error joining project:', error);
+                socket.emit('error', { message: 'Error joining project' });
             }
-            socket.join(`project:${projectId}`);
-            userProjectMap.set(socket.id, projectId);
-            console.log(`Cliente ${socket.id} se unió al proyecto ${projectId}`);
         });
 
-        socket.on('message', async ({ projectId, message }) => {
+        socket.on('message', async (payload) => {
             try {
+                const projectId = payload?.projectId;
+                const content = payload?.message?.content;
+                if (typeof content !== 'string' || !content.trim()) {
+                    socket.emit('error', { message: 'Message content is required' });
+                    return;
+                }
+                if (!(await canAccessProject(userId, projectId))) {
+                    socket.emit('error', { message: 'Not authorized to send messages in this project' });
+                    return;
+                }
+
                 const newMessage = await prisma.message.create({
-                    data: {
-                        content: message.content,
-                        userId: message.userId,
-                        projectId: projectId,
-                    },
-                    include: {
-                        user: {
-                            select: {
-                                id: true,
-                                name: true,
-                                email: true
-                            }
-                        }
-                    }
+                    data: { content: content.trim(), userId, projectId },
+                    include: messageUser
                 });
 
                 io.to(`project:${projectId}`).emit('newMessage', newMessage);
@@ -64,10 +105,24 @@ export function configureSocketServer(server) {
             }
         });
 
-        // Re-difundir a la sala del proyecto cuando un mensaje fue editado
-        socket.on('messageEdited', ({ projectId, message }) => {
-            if (!projectId || !message?.id) return;
-            io.to(`project:${projectId}`).emit('messageEdited', message);
+        // Re-difundir a la sala un mensaje ya editado por la API. Se difunde lo que
+        // hay en la base de datos, no lo que manda el cliente.
+        socket.on('messageEdited', async (payload) => {
+            try {
+                const projectId = payload?.projectId;
+                const messageId = payload?.message?.id;
+                if (typeof messageId !== 'string' || !(await canAccessProject(userId, projectId))) return;
+
+                const message = await prisma.message.findUnique({
+                    where: { id: messageId },
+                    include: messageUser
+                });
+                if (!message || message.userId !== userId || message.projectId !== projectId) return;
+
+                io.to(`project:${projectId}`).emit('messageEdited', message);
+            } catch (error) {
+                console.error('Error broadcasting edited message:', error);
+            }
         });
 
         socket.on('disconnect', () => {

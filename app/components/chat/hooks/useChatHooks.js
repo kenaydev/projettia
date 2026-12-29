@@ -1,8 +1,12 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { io } from 'socket.io-client';
+import { useAuth } from '@clerk/nextjs';
 
 // Custom hook for socket management
 export const useSocket = (projectId) => {
+    const { getToken } = useAuth();
+    const getTokenRef = useRef(getToken);
+    getTokenRef.current = getToken;
     const socketRef = useRef(null);
     const [isConnected, setIsConnected] = useState(false);
     const [connectionError, setConnectionError] = useState(null);
@@ -10,6 +14,12 @@ export const useSocket = (projectId) => {
     useEffect(() => {
         const socket = io({
             path: '/socket.io',
+            auth: (cb) => {
+                // Token nuevo en cada (re)conexión: los de Clerk caducan al minuto
+                getTokenRef.current()
+                    .then((token) => cb({ token }))
+                    .catch(() => cb({}));
+            },
             transports: ['polling', 'websocket'],
             reconnectionAttempts: 5,
             reconnectionDelay: 1000,

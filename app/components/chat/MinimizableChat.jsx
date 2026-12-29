@@ -1,9 +1,13 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
+import { useAuth } from '@clerk/nextjs';
 import PropTypes from 'prop-types';
 
 export default function MinimizableChat({ projectId, user, projectName }) {
+    const { getToken } = useAuth();
+    const getTokenRef = useRef(getToken);
+    getTokenRef.current = getToken;
     const [messages, setMessages] = useState([]);
     const [newMessage, setNewMessage] = useState('');
     const [isLoading, setIsLoading] = useState(true);
@@ -47,6 +51,12 @@ export default function MinimizableChat({ projectId, user, projectName }) {
         // Initialize socket connection
         socketRef.current = io({
             path: '/socket.io/',
+            auth: (cb) => {
+                // Token nuevo en cada (re)conexión: los de Clerk caducan al minuto
+                getTokenRef.current()
+                    .then((token) => cb({ token }))
+                    .catch(() => cb({}));
+            },
             transports: ['polling', 'websocket'],
             reconnectionAttempts: 5,
             reconnectionDelay: 1000,
@@ -153,8 +163,6 @@ export default function MinimizableChat({ projectId, user, projectName }) {
 
         const messageData = {
             content: newMessage,
-            userId: user.id,
-            projectId: projectId,
         };
 
         socketRef.current.emit('message', {
