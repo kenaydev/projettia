@@ -203,7 +203,7 @@ const TaskCard = ({ task, isAdmin, onUpdateTask, onDeleteTask, onViewTask, allMe
                 ) : (
                     <>
                         <div className="pr-20">
-                            <h3 className="text-lg font-bold mb-1 text-black dark:from-white dark:to-gray-300 dark:bg-clip-text dark:text-transparent leading-tight break-all">
+                            <h3 className="text-lg font-bold mb-1 text-black dark:text-white leading-tight break-words">
 
 
                                 {isTitleLong ? truncateText(task.title, 50) : task.title}
@@ -430,7 +430,7 @@ const SprintCard = ({ sprint, tasks, isAdmin, onUpdateTask, onDeleteTask, onUpda
                             </div>
                         ) : (
                             <div>
-                                <h3 className="text-xl font-bold text-black dark:from-white dark:to-gray-300 dark:bg-clip-text dark:text-transparent">{sprint.name}</h3>
+                                <h3 className="text-xl font-bold text-black dark:text-white">{sprint.name}</h3>
                                 <button
                                     onClick={() => onViewSprint(sprint)}
                                     className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 font-semibold flex items-center gap-1 group/btn mt-1"
