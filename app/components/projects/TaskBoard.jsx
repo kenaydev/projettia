@@ -250,7 +250,7 @@ const TaskCard = ({ task, isAdmin, currentUserId, allMembers = [], sprints = [],
                     {/* View Mode Contents (Title, Description, etc.) */}
                     <div className="mb-4">
                         <div className="pr-20">
-                            <h3 className="text-lg font-bold mb-1 text-black dark:from-white dark:to-gray-300 dark:bg-clip-text dark:text-transparent leading-tight break-all">
+                            <h3 className="text-lg font-bold mb-1 text-black dark:text-white leading-tight break-words">
 
 
                                 {isTitleLong ? truncateText(task.title, 50) : task.title}
@@ -479,7 +479,7 @@ const TaskRow = ({ title, tasks, isAdmin, currentUserId, status, allMembers = []
                         </div>
                         <div className="flex-1 min-w-0">
                             <h3 className={`text-xl font-bold mb-1 ${getHeaderStyles(status)}`}>
-                                {title.replace(/^[📋⚡✅📝]\s*/, '')}
+                                {title.replace(/^(?:📋|⚡|✅|📝)\s*/, '')}
                             </h3>
                             <p className="text-sm text-gray-600 dark:text-gray-400 font-medium">
                                 {status === 'PENDING' ? 'Ready to start' :
