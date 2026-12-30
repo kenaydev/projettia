@@ -13,15 +13,6 @@ export async function GET(request, { params }) {
             );
         }
 
-        const members = await prisma.projectUser.findMany({
-            where: {
-                projectId: params.id,
-            },
-            include: {
-                user: true,
-            },
-        });
-
         // Verificar los permisos del usuario actual
         const project = await prisma.project.findUnique({
             where: {
@@ -35,6 +26,29 @@ export async function GET(request, { params }) {
                     userId: currentUserId,
                     projectId: params.id,
                 },
+            },
+        });
+
+        if (!project) {
+            return NextResponse.json(
+                { error: 'Project not found' },
+                { status: 404 }
+            );
+        }
+
+        if (project.ownerId !== currentUserId && !currentUserMember) {
+            return NextResponse.json(
+                { error: 'Not authorized to view members of this project' },
+                { status: 403 }
+            );
+        }
+
+        const members = await prisma.projectUser.findMany({
+            where: {
+                projectId: params.id,
+            },
+            include: {
+                user: true,
             },
         });
 
@@ -61,6 +75,45 @@ export async function GET(request, { params }) {
 
 export async function POST(request, { params }) {
     try {
+        const { userId: currentUserId } = auth();
+
+        if (!currentUserId) {
+            return NextResponse.json(
+                { error: 'Unauthorized' },
+                { status: 401 }
+            );
+        }
+
+        const project = await prisma.project.findUnique({
+            where: {
+                id: params.id,
+            },
+        });
+
+        if (!project) {
+            return NextResponse.json(
+                { error: 'Project not found' },
+                { status: 404 }
+            );
+        }
+
+        // Mismo criterio que para eliminar: dueño del proyecto o administrador
+        const currentUserMember = await prisma.projectUser.findUnique({
+            where: {
+                userId_projectId: {
+                    userId: currentUserId,
+                    projectId: params.id,
+                },
+            },
+        });
+
+        if (project.ownerId !== currentUserId && currentUserMember?.role !== 'ADMIN') {
+            return NextResponse.json(
+                { error: 'Only project administrators can add members' },
+                { status: 403 }
+            );
+        }
+
         const { email } = await request.json();
 
         // Buscar usuario por email
